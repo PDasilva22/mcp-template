@@ -14,16 +14,10 @@ dev = [
     "ruff>=0.4",
 ]
 
+
 [project.scripts]
-base-mcp-server = "base_mcp.server:main"
-base-mcp-server-http = "base_mcp.server_http:main"
+weather-mcp = "server:main"
 
 [build-system]
 requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
-
-[tool.setuptools]
-package-dir = {"" = "src"}
-
-[tool.setuptools.packages.find]
-where = ["src"]

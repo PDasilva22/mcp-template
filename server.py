@@ -1,9 +1,10 @@
-"""FastMCP-based weather server example."""
+"""Simple FastMCP weather server with optional HTTP transport."""
 
 from __future__ import annotations
 
+import argparse
 from textwrap import dedent
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -14,9 +15,7 @@ NWS_API_BASE = "https://api.weather.gov"
 USER_AGENT = "base-mcp/1.0 (+https://modelcontextprotocol.io)"
 
 
-def format_alert(feature: Dict[str, Any]) -> str:
-    """Format a National Weather Service alert into readable text."""
-
+def _format_alert(feature: Dict[str, Any]) -> str:
     properties = feature.get("properties", {})
     headline = properties.get("headline") or "Untitled alert"
     area = properties.get("areaDesc") or "Unspecified area"
@@ -30,9 +29,7 @@ def format_alert(feature: Dict[str, Any]) -> str:
     )
 
 
-async def make_nws_request(url: str) -> Optional[Dict[str, Any]]:
-    """Call the NWS API using the required headers."""
-
+async def _make_nws_request(url: str) -> Optional[Dict[str, Any]]:
     headers = {"User-Agent": USER_AGENT, "Accept": "application/geo+json"}
     async with httpx.AsyncClient(timeout=15.0) as client:
         try:
@@ -48,14 +45,14 @@ async def get_alerts(state: str) -> str:
     """Return active weather alerts for the given US state."""
 
     url = f"{NWS_API_BASE}/alerts/active/area/{state}"
-    data = await make_nws_request(url)
+    data = await _make_nws_request(url)
     if not data or "features" not in data:
         return "Unable to fetch alerts."
 
     if not data["features"]:
         return "No active alerts for this state."
 
-    alerts = [format_alert(feature) for feature in data["features"]]
+    alerts = [_format_alert(feature) for feature in data["features"]]
     return "\n---\n".join(alerts)
 
 
@@ -64,7 +61,7 @@ async def get_forecast(latitude: float, longitude: float) -> str:
     """Return a forecast for the provided coordinates."""
 
     points_url = f"{NWS_API_BASE}/points/{latitude},{longitude}"
-    points_data = await make_nws_request(points_url)
+    points_data = await _make_nws_request(points_url)
     if not points_data:
         return "Unable to fetch forecast grid metadata."
 
@@ -73,7 +70,7 @@ async def get_forecast(latitude: float, longitude: float) -> str:
     if not forecast_url:
         return "The NWS response did not include a forecast endpoint."
 
-    forecast_data = await make_nws_request(forecast_url)
+    forecast_data = await _make_nws_request(forecast_url)
     if not forecast_data:
         return "Unable to fetch the detailed forecast."
 
@@ -99,8 +96,6 @@ async def get_forecast(latitude: float, longitude: float) -> str:
 
 @mcp.resource("weather://welcome")
 def welcome_resource() -> str:
-    """Provide static documentation for the weather server."""
-
     return dedent(
         """
         # Weather MCP Server
@@ -117,8 +112,6 @@ def welcome_resource() -> str:
 
 @mcp.resource("weather://alerts/{state}")
 async def alerts_resource(state: str) -> str:
-    """Expose alert data as a resource for templated retrieval."""
-
     normalized = state.upper()
     alert_text = await get_alerts(normalized)
     return dedent(
@@ -138,8 +131,6 @@ def weather_brief_prompt(
     activity: str = "outdoor event",
     audience: str = "general public",
 ) -> str:
-    """Prompt template that guides LLMs to assemble a structured weather brief."""
-
     normalized = state.upper()
     return dedent(
         f"""
@@ -154,10 +145,45 @@ def weather_brief_prompt(
     ).strip()
 
 
-def main() -> None:
-    """Run the MCP server over STDIO transport."""
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="weather-mcp",
+        description="Run the weather MCP server over STDIO or HTTP",
+    )
+    parser.add_argument(
+        "--transport",
+        choices=["stdio", "streamable-http"],
+        default="stdio",
+        help="Transport to use (default: stdio)",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="HTTP host (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="HTTP port (default: 8000)")
+    parser.add_argument("--path", default="/mcp", help="HTTP path (default: /mcp)")
+    parser.add_argument(
+        "--stateless",
+        action="store_true",
+        help="Enable stateless_http mode for streamable HTTP",
+    )
+    parser.add_argument(
+        "--json-response",
+        action="store_true",
+        help="Return compact JSON responses when using HTTP",
+    )
+    return parser
 
-    mcp.run(transport="stdio")
+
+def main(argv: Sequence[str] | None = None) -> None:
+    args = _build_parser().parse_args(None if argv is None else list(argv))
+
+    if args.transport == "streamable-http":
+        settings = mcp.settings
+        settings.host = args.host
+        settings.port = args.port
+        settings.streamable_http_path = args.path
+        settings.stateless_http = args.stateless
+        settings.json_response = args.json_response
+
+    mcp.run(transport=args.transport)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-"""Compatibility entry point for running the FastMCP server."""
+"""Compatibility entry point for running the weather MCP server."""
 
 from __future__ import annotations
 
-from base_mcp.server import main as run_server
+from server import main as run_server
 
 
 if __name__ == "__main__":
