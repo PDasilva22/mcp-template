@@ -1,76 +1,90 @@
-# Plantilla base MCP (Hola mundo)
+# Plantilla base MCP (FastMCP Weather)
 
-Plantilla mínima en Python que implementa un servidor MCP por STDIO sin dependencias externas. Expone todas las rutas básicas del protocolo: herramientas, recursos y prompts.
+Plantilla en Python que replica el ejemplo oficial de [Model Context Protocol](https://modelcontextprotocol.io/docs/develop/build-server) usando el SDK `mcp` 1.2+. Expone herramientas, recursos y prompts reales sobre datos del National Weather Service (NWS), y sirve como punto de partida para nuevos servidores MCP.
 
 ## Requisitos
 
 - Python 3.10+
+- Dependencias declaradas en `pyproject.toml` (`mcp`, `httpx`)
+- Opcional: [uv](https://github.com/astral-sh/uv) para gestionar entornos rápidamente
+
+## Instalación
+
+```bash
+# Dentro de la carpeta del proyecto
+uv sync  # o pip install -e .
+```
+
+Esto instalará el paquete `base-mcp` junto con sus dependencias.
 
 ## Ejecutar el servidor
 
 ```bash
+# Entrypoint expuesto en pyproject
+uv run base-mcp-server
+
+# Alternativas equivalentes
+python -m base_mcp.server
 python main.py
 ```
 
-El proceso queda a la espera de mensajes MCP en STDIO.
+El proceso escucha por STDIO, listo para ser adjuntado por cualquier cliente MCP (Claude Desktop, Claude Code, etc.).
 
-## Añadirlo a un cliente MCP (ej. Claude Desktop)
+## Integración con Claude Desktop
 
-Agrega esto en tu configuración de Claude Desktop (`settings.json`):
+En `~/Library/Application Support/Claude/claude_desktop_config.json` agrega:
 
 ```json
 {
   "mcpServers": {
-    "base-mcp": {
-      "command": "python",
-      "args": ["/ruta/a/main.py"]
+    "weather": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "/ruta/absoluta/a/Base_MCP",
+        "run",
+        "base-mcp-server"
+      ]
     }
   }
 }
 ```
 
-Reinicia el cliente y deberías ver las herramientas, recursos y prompts listados.
+Reinicia Claude Desktop y verás el conector `weather` disponible.
 
-## Capacidades incluidas
+## Capacidades expuestas
 
-### Herramientas (`tools`)
-- `hello`: saludo opcional con nombre.
-- `utc_time`: devuelve fecha/hora actual en UTC.
-- `echo`: retorna el texto enviado.
+### Tools
+- `get_alerts(state: str)`: devuelve las alertas activas del NWS para un estado (código de dos letras).
+- `get_forecast(latitude: float, longitude: float)`: resume los siguientes periodos de pronóstico para unas coordenadas.
 
-### Recursos (`resources`)
-- `local://welcome`: markdown con la descripción del servidor.
+### Resources
+- `weather://welcome`: markdown con documentación rápida del servidor.
+- `weather://alerts/{state}`: versión tipo recurso del feed de alertas, útil para enlazarlo desde prompts o clientes que prefieren URIs estáticas.
 
-### Prompts (`prompts`)
-- `mini_plan(tema)`: genera un mensaje de usuario para pedir un plan en 3 pasos.
+### Prompts
+- `weather_brief_prompt(state, latitude, longitude, activity?, audience?)`: plantilla que guía al LLM para combinar herramientas y recursos y producir un brief estructurado.
 
-## Estructura del protocolo implementado
+## Estructura del proyecto
 
-El servidor responde a estos métodos JSON-RPC:
+```
+Base_MCP/
+├── pyproject.toml        # Metadatos, dependencias y script base-mcp-server
+├── main.py               # Shim que delega en base_mcp.server
+└── src/base_mcp/
+    ├── __init__.py
+    └── server.py        # Implementación FastMCP (tools/resources/prompts)
+```
 
-- `initialize`: entrega `serverInfo`, `protocolVersion` y `capabilities` (`tools`, `resources`, `prompts`).
-- `tools/list`: lista de herramientas con `inputSchema` en JSON Schema.
-- `tools/call`: ejecuta una herramienta y retorna `content` (tipo `text`).
-- `resources/list`: lista de recursos disponibles.
-- `resources/read`: retorna contenido del recurso solicitado.
-- `prompts/list`: lista de prompts disponibles.
-- `prompts/get`: devuelve los mensajes que conforman un prompt.
-
-El framing usa cabecera `Content-Length` y cuerpo JSON compacto, como define MCP.
+`server.py` sigue el patrón del quickstart oficial: crea una instancia `FastMCP`, registra helpers y usa `mcp.run(transport="stdio")` como punto de entrada.
 
 ## Cómo extender
 
-1. **Agregar herramientas:** suma un dict a `TOOLS` y extiende el `if` en `handle_tools_call`.
-2. **Agregar recursos:** añade a `RESOURCES` y maneja la URI en `handle_resources_read`.
-3. **Agregar prompts:** añade a `PROMPTS` y construye la respuesta en `handle_prompts_get`.
+1. **Agregar herramientas:** crea una función con anotaciones de tipo y docstring, decórala con `@mcp.tool()`. FastMCP generará el `inputSchema` automáticamente.
+2. **Agregar recursos:** usa `@mcp.resource("scheme://template")` para exponer contenido estático o dinámico. Puedes reutilizar lógica de tus herramientas (p.ej. extraer datos de APIs) para generar el cuerpo del recurso.
+3. **Agregar prompts:** `@mcp.prompt()` permite definir plantillas reutilizables que instruyen al LLM sobre cómo usar tus herramientas/recursos.
 
-## Pruebas rápidas manuales
-
-Puedes enviar mensajes MCP manualmente con `printf` o usando un cliente MCP existente. Ejemplo de `initialize`:
-
-```bash
-printf 'Content-Length: 62\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | python main.py
-```
+Consulta la documentación oficial para más patrones: <https://modelcontextprotocol.io/docs/develop/build-server>.
 
 ## Licencia
 
