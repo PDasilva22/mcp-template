@@ -16,6 +16,7 @@ dev = [
 
 [project.scripts]
 base-mcp-server = "base_mcp.server:main"
+base-mcp-server-http = "base_mcp.server_http:main"
 
 [build-system]
 requires = ["setuptools>=68", "wheel"]

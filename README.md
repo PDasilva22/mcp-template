@@ -17,7 +17,7 @@ uv sync  # o pip install -e .
 
 Esto instalará el paquete `base-mcp` junto con sus dependencias.
 
-## Ejecutar el servidor
+## Ejecutar el servidor (STDIO)
 
 ```bash
 # Entrypoint expuesto en pyproject
@@ -29,6 +29,28 @@ python main.py
 ```
 
 El proceso escucha por STDIO, listo para ser adjuntado por cualquier cliente MCP (Claude Desktop, Claude Code, etc.).
+
+## Ejecutar el servidor (HTTP/TCP)
+
+Cuando prefieras exponer el servidor por un puerto HTTP (ideal para Claude Code o despliegues remotos) utiliza el segundo entrypoint:
+
+```bash
+# Host 0.0.0.0 y puerto 9000 con respuestas JSON compactas
+uv run base-mcp-server-http -- --host 0.0.0.0 --port 9000 --json-response
+
+# También puedes usar pip/python directamente
+python -m base_mcp.server_http --host 0.0.0.0 --port 9000 --json-response
+```
+
+Parámetros disponibles:
+
+- `--host`: interfaz de escucha (por defecto `127.0.0.1`).
+- `--port`: puerto TCP (por defecto `8000`).
+- `--path`: ruta HTTP donde quedará montado el endpoint (por defecto `/mcp`).
+- `--stateless`: habilita `stateless_http` para entornos serverless.
+- `--json-response`: responde en JSON compacto, alineado con el quickstart.
+
+El endpoint HTTP quedará en `http://<host>:<port><path>` (ejemplo `http://localhost:8000/mcp`).
 
 ## Integración con Claude Desktop
 
