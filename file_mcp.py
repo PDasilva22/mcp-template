@@ -375,6 +375,12 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Run the file manager MCP server over STDIO or HTTP",
     )
     parser.add_argument(
+        "--working-dir",
+        "-w",
+        default=None,
+        help="Set the working directory for file operations (will be added to approved directories)",
+    )
+    parser.add_argument(
         "--transport",
         choices=["stdio", "streamable-http"],
         default="stdio",
@@ -397,6 +403,29 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> None:
     args = _build_parser().parse_args(None if argv is None else argv)
+    
+    # Configurar directorio de trabajo si se especifica
+    if args.working_dir:
+        global WORKING_DIR
+        working_dir_abs = os.path.abspath(args.working_dir)
+        
+        # Verificar que el directorio existe
+        if not os.path.exists(working_dir_abs):
+            print(f"Advertencia: El directorio {working_dir_abs} no existe. Intentando crearlo...")
+            try:
+                os.makedirs(working_dir_abs, exist_ok=True)
+                print(f"✓ Directorio creado: {working_dir_abs}")
+            except Exception as e:
+                print(f"✗ Error al crear directorio: {e}")
+                return
+        
+        WORKING_DIR = working_dir_abs
+        
+        # Agregar automáticamente a directorios aprobados si no está
+        if working_dir_abs not in APPROVED_DIRECTORIES:
+            APPROVED_DIRECTORIES.append(working_dir_abs)
+            print(f"✓ Directorio de trabajo configurado: {working_dir_abs}")
+            print(f"✓ Agregado a directorios aprobados")
     
     # Configurar settings para HTTP si es necesario
     if args.transport == "streamable-http":
