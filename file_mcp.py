@@ -17,13 +17,11 @@ mcp = FastMCP("file-manager")
 
 # Directorios aprobados (solo se permiten operaciones en estos)
 APPROVED_DIRECTORIES = [
-    "/tmp/mcp_files",
-    "/home/user/mcp_projects",
-    "/var/mcp_data"
+    str(Path.home() / "mcp_files"),
 ]
 
 # Directorio de trabajo actual (se puede cambiar)
-WORKING_DIR = "/tmp/mcp_files"
+WORKING_DIR = Path.home() / "mcp_files"
 
 def _is_directory_approved(directory: str) -> bool:
     """Verifica si el directorio está aprobado."""
@@ -59,6 +57,110 @@ def list_files(directory: str = WORKING_DIR) -> str:
         return "\n".join(files) if files else "Directorio vacío"
     except Exception as e:
         return f"Error al listar archivos: {str(e)}"
+
+@mcp.tool()
+def list_directory_tree(directory: str = WORKING_DIR, max_depth: int = 3) -> str:
+    """Lista recursivamente todo el contenido de un directorio en forma de árbol.
+    
+    Args:
+        directory: Directorio base a listar (por defecto usa el directorio de trabajo)
+        max_depth: Profundidad máxima de recursión (por defecto 3 niveles)
+    """
+    try:
+        directory = _validate_path(directory)
+        if not os.path.exists(directory):
+            return f"Directorio no encontrado: {directory}"
+        
+        if not os.path.isdir(directory):
+            return f"No es un directorio: {directory}"
+        
+        def build_tree(path: str, prefix: str = "", depth: int = 0) -> list:
+            """Construye el árbol de directorios recursivamente."""
+            if depth >= max_depth:
+                return []
+            
+            items = []
+            try:
+                entries = sorted(os.listdir(path))
+                # Separar directorios y archivos
+                dirs = [e for e in entries if os.path.isdir(os.path.join(path, e))]
+                files = [e for e in entries if os.path.isfile(os.path.join(path, e))]
+                
+                # Procesar archivos primero
+                for i, file in enumerate(files):
+                    is_last = (i == len(files) - 1) and len(dirs) == 0
+                    connector = "└── " if is_last else "├── "
+                    items.append(f"{prefix}{connector}📄 {file}")
+                
+                # Procesar directorios
+                for i, dir_name in enumerate(dirs):
+                    is_last = i == len(dirs) - 1
+                    connector = "└── " if is_last else "├── "
+                    items.append(f"{prefix}{connector}📁 {dir_name}/")
+                    
+                    # Recursión
+                    extension = "    " if is_last else "│   "
+                    dir_path = os.path.join(path, dir_name)
+                    items.extend(build_tree(dir_path, prefix + extension, depth + 1))
+                    
+            except PermissionError:
+                items.append(f"{prefix}└── [Acceso denegado]")
+            
+            return items
+        
+        tree_lines = [f"📁 {os.path.basename(directory) or directory}/"]
+        tree_lines.extend(build_tree(directory))
+        
+        return "\n".join(tree_lines)
+    except Exception as e:
+        return f"Error al listar árbol de directorios: {str(e)}"
+
+@mcp.tool()
+def get_working_directory_info() -> str:
+    """Obtiene información completa sobre el directorio de trabajo actual."""
+    try:
+        if not os.path.exists(WORKING_DIR):
+            return f"El directorio de trabajo {WORKING_DIR} no existe."
+        
+        # Contar archivos y directorios
+        total_files = 0
+        total_dirs = 0
+        total_size = 0
+        
+        for root, dirs, files in os.walk(WORKING_DIR):
+            total_dirs += len(dirs)
+            total_files += len(files)
+            for file in files:
+                try:
+                    file_path = os.path.join(root, file)
+                    total_size += os.path.getsize(file_path)
+                except:
+                    pass
+        
+        # Convertir tamaño a formato legible
+        def format_size(size):
+            for unit in ['B', 'KB', 'MB', 'GB']:
+                if size < 1024.0:
+                    return f"{size:.2f} {unit}"
+                size /= 1024.0
+            return f"{size:.2f} TB"
+        
+        info = f"""📂 Información del Directorio de Trabajo
+
+Ruta: {WORKING_DIR}
+Aprobado: {"✓ Sí" if WORKING_DIR in APPROVED_DIRECTORIES else "✗ No (agregar con add_approved_directory)"}
+
+Estadísticas:
+  • Archivos: {total_files}
+  • Directorios: {total_dirs}
+  • Tamaño total: {format_size(total_size)}
+
+Directorios aprobados activos:
+{chr(10).join([f"  • {d}" for d in APPROVED_DIRECTORIES])}
+"""
+        return info.strip()
+    except Exception as e:
+        return f"Error al obtener información del directorio: {str(e)}"
 
 @mcp.tool()
 def read_file(filepath: str) -> str:
@@ -247,6 +349,7 @@ def welcome_resource() -> str:
         
         ### Operaciones básicas
         - `list_files(directory)`: Lista archivos en un directorio
+        - `list_directory_tree(directory, max_depth)`: Lista recursivamente todo el contenido en forma de árbol
         - `read_file(filepath)`: Lee el contenido de un archivo
         - `write_file(filepath, content, overwrite)`: Escribe contenido en un archivo
         - `delete_file(filepath, confirm)`: Elimina un archivo (requiere confirmación)
@@ -257,6 +360,7 @@ def welcome_resource() -> str:
         - `add_approved_directory(directory)`: Agrega un directorio a la lista de aprobados
         - `remove_approved_directory(directory)`: Elimina un directorio de la lista
         - `get_current_working_directory()`: Muestra el directorio de trabajo actual
+        - `get_working_directory_info()`: Información completa del directorio de trabajo (estadísticas, tamaño, etc.)
         - `set_working_directory(directory)`: Cambia el directorio de trabajo
         
         ### Operaciones avanzadas
@@ -270,6 +374,13 @@ def welcome_resource() -> str:
         
         Por seguridad, solo se permiten operaciones en directorios aprobados.
         Usa `list_approved_directories()` para ver los directorios permitidos.
+        
+        ## Uso rápido
+        
+        1. Ver información del directorio actual: `get_working_directory_info()`
+        2. Ver todo el contenido: `list_directory_tree()`
+        3. Listar archivos: `list_files()`
+        4. Buscar archivos: `search_files(directory, "nombre", "extension")`
         """
     ).strip()
 
