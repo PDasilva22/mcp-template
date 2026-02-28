@@ -56,6 +56,10 @@ uv run weather-mcp
 # Alternativas equivalentes
 python server.py
 python main.py
+# Windows (venv local)
+.venv\Scripts\python.exe server.py
+
+# macOS/Linux (venv local)
 .venv/bin/python server.py
 ```
 
@@ -97,10 +101,7 @@ Servidor meteorológico con herramientas para consultar alertas y pronósticos d
 **Ejecutar con mcpo:**
 ```bash
 # STDIO vía mcpo en puerto 8002
-.venv/bin/mcpo --host 0.0.0.0 --port 8002 -- .venv/bin/python server.py
-
-# O si tienes mcpo instalado globalmente
-mcpo --host 0.0.0.0 --port 8002 -- .venv/bin/python server.py
+mcpo --host 0.0.0.0 --port 8002 -- python server.py
 ```
 
 **Herramientas disponibles:**
@@ -116,10 +117,10 @@ Servidor de gestión de archivos con operaciones seguras en directorios aprobado
 **Ejecutar con mcpo:**
 ```bash
 # Con directorio de trabajo personalizado
-.venv/bin/mcpo --host 0.0.0.0 --port 8003 -- .venv/bin/python file_mcp.py --working-dir /Users/pato/VSCode
+mcpo --host 0.0.0.0 --port 8003 -- python file_mcp.py --working-dir ./mcp_files
 
 # Sin directorio personalizado (usa directorios por defecto)
-.venv/bin/mcpo --host 0.0.0.0 --port 8003 -- .venv/bin/python file_mcp.py
+mcpo --host 0.0.0.0 --port 8003 -- python file_mcp.py
 ```
 
 **Herramientas disponibles:**
@@ -151,7 +152,7 @@ Servidor de ejemplo simple para aprender la estructura básica de MCP.
 **Ejecutar con mcpo:**
 ```bash
 # STDIO vía mcpo en puerto 8004
-.venv/bin/mcpo --host 0.0.0.0 --port 8004 -- .venv/bin/python hello_mcp.py
+mcpo --host 0.0.0.0 --port 8004 -- python hello_mcp.py
 ```
 
 **Herramientas disponibles:**
@@ -181,7 +182,7 @@ Para el servidor de Weather:
 {
   "mcpServers": {
     "weather": {
-      "command": "/ruta/absoluta/a/Base_MCP/.venv/bin/python",
+      "command": "python",
       "args": ["server.py"]
     }
   }
@@ -196,15 +197,15 @@ Puedes ejecutar todos los servidores simultáneamente:
 {
   "mcpServers": {
     "weather": {
-      "command": "/ruta/absoluta/a/Base_MCP/.venv/bin/python",
+      "command": "python",
       "args": ["server.py"]
     },
     "file-manager": {
-      "command": "/ruta/absoluta/a/Base_MCP/.venv/bin/python",
-      "args": ["file_mcp.py", "--working-dir", "/Users/tu-usuario/Documents"]
+      "command": "python",
+      "args": ["file_mcp.py", "--working-dir", "./mcp_files"]
     },
     "hello": {
-      "command": "/ruta/absoluta/a/Base_MCP/.venv/bin/python",
+      "command": "python",
       "args": ["hello_mcp.py"]
     }
   }
@@ -358,13 +359,13 @@ Ejecuta cualquier servidor con mcpo para probarlo vía HTTP:
 
 ```bash
 # Weather Server en puerto 8002
-.venv/bin/mcpo --host 0.0.0.0 --port 8002 -- .venv/bin/python server.py
+mcpo --host 0.0.0.0 --port 8002 -- python server.py
 
 # File Manager en puerto 8003 con directorio personalizado
-.venv/bin/mcpo --host 0.0.0.0 --port 8003 -- .venv/bin/python file_mcp.py -w /Users/pato/VSCode
+mcpo --host 0.0.0.0 --port 8003 -- python file_mcp.py -w ./mcp_files
 
 # Hello World en puerto 8004
-.venv/bin/mcpo --host 0.0.0.0 --port 8004 -- .venv/bin/python hello_mcp.py
+mcpo --host 0.0.0.0 --port 8004 -- python hello_mcp.py
 ```
 
 Luego puedes interactuar desde el navegador, curl o cualquier cliente HTTP:
@@ -384,7 +385,11 @@ curl -X POST http://localhost:8002/v1/tools/get_alerts \
 ## Troubleshooting
 
 ### Error: `No module named 'mcp'`
-Asegúrate de activar el entorno virtual: `source .venv/bin/activate` o usa `uv run`.
+Asegúrate de activar el entorno virtual:
+- Windows (PowerShell): `.venv\Scripts\Activate.ps1`
+- macOS/Linux: `source .venv/bin/activate`
+
+O usa `uv run`.
 
 ### Error: `command not found: mcpo`
 Instala mcpo globalmente: `pip install mcpo` o `uv tool install mcpo`.
@@ -398,7 +403,7 @@ Confirma que no haya otro proceso usando el puerto: `lsof -i :8002` (macOS/Linux
 ### Error: "Acceso denegado" en File Manager Server
 El servidor File Manager solo permite operaciones en directorios aprobados. Usa `--working-dir` al iniciar el servidor para agregar tu directorio automáticamente:
 ```bash
-.venv/bin/python file_mcp.py -w /ruta/a/tu/directorio
+python file_mcp.py -w /ruta/a/tu/directorio
 ```
 O invoca la herramienta `add_approved_directory("/ruta/a/tu/directorio")` desde el cliente.
 

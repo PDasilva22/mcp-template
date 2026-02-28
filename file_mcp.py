@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import os
 import shutil
+import sys
 from pathlib import Path
 from textwrap import dedent
 from typing import Sequence
@@ -15,26 +16,35 @@ from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP("file-manager")
 
+# Directorio de trabajo predeterminado según el SO
+DEFAULT_PATH = Path.home() / "mcp_files"
+DEFAULT_PATH_ABS = os.path.abspath(str(DEFAULT_PATH))
+
 # Directorios aprobados (solo se permiten operaciones en estos)
 APPROVED_DIRECTORIES = [
-    str(Path.home() / "mcp_files"),
+    str(DEFAULT_PATH),
 ]
 
-# Directorio de trabajo actual (se puede cambiar)
-WORKING_DIR = Path.home() / "mcp_files"
+# Directorio de trabajo actual (fijo por seguridad)
+WORKING_DIR = str(DEFAULT_PATH)
 
 def _is_directory_approved(directory: str) -> bool:
-    """Verifica si el directorio está aprobado."""
+    """Verifica si el directorio está dentro del directorio por defecto."""
     abs_path = os.path.abspath(directory)
-    for approved in APPROVED_DIRECTORIES:
-        if abs_path.startswith(os.path.abspath(approved)):
-            return True
-    return False
+    try:
+        return os.path.commonpath([abs_path, DEFAULT_PATH_ABS]) == DEFAULT_PATH_ABS
+    except ValueError:
+        return False
 
 def _validate_path(path: str) -> str:
     """Valida y normaliza la ruta."""
     abs_path = os.path.abspath(path)
-    if not _is_directory_approved(os.path.dirname(abs_path)):
+    # Si el path es relativo al WORKING_DIR, lo hacemos absoluto
+    if not os.path.isabs(path):
+        abs_path = os.path.abspath(os.path.join(WORKING_DIR, path))
+    
+    parent_dir = os.path.dirname(abs_path)
+    if not _is_directory_approved(parent_dir) and not _is_directory_approved(abs_path):
         raise ValueError(f"Acceso denegado: {abs_path} no está en directorios aprobados")
     return abs_path
 
@@ -197,6 +207,22 @@ def write_file(filepath: str, content: str, overwrite: bool = False) -> str:
         return f"Error al escribir archivo: {str(e)}"
 
 @mcp.tool()
+def create_file(filepath: str, content: str = "") -> str:
+    """Crea un nuevo archivo (sin sobrescribir si ya existe)."""
+    try:
+        filepath = _validate_path(filepath)
+        if os.path.exists(filepath):
+            return f"Error: El archivo {filepath} ya existe."
+
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
+
+        with open(filepath, 'w', encoding='utf-8') as f:
+            f.write(content)
+        return f"Archivo creado exitosamente: {filepath}"
+    except Exception as e:
+        return f"Error al crear archivo: {str(e)}"
+
+@mcp.tool()
 def move_file(src: str, dst: str) -> str:
     """Mueve un archivo o directorio."""
     try:
@@ -351,6 +377,7 @@ def welcome_resource() -> str:
         - `list_files(directory)`: Lista archivos en un directorio
         - `list_directory_tree(directory, max_depth)`: Lista recursivamente todo el contenido en forma de árbol
         - `read_file(filepath)`: Lee el contenido de un archivo
+        - `create_file(filepath, content)`: Crea un archivo nuevo
         - `write_file(filepath, content, overwrite)`: Escribe contenido en un archivo
         - `delete_file(filepath, confirm)`: Elimina un archivo (requiere confirmación)
         
@@ -387,39 +414,14 @@ def welcome_resource() -> str:
 @mcp.tool()
 def add_approved_directory(directory: str) -> str:
     """Agrega un nuevo directorio a la lista de aprobados."""
-    try:
-        # Normalizar la ruta
-        directory = os.path.abspath(directory)
-        
-        # Verificar que el directorio exista
-        if not os.path.exists(directory):
-            return f"Error: El directorio {directory} no existe."
-        
-        # Verificar que no esté ya en la lista
-        if directory in APPROVED_DIRECTORIES:
-            return f"El directorio {directory} ya está en la lista de aprobados."
-        
-        # Agregar a la lista
-        APPROVED_DIRECTORIES.append(directory)
-        return f"Directorio aprobado agregado exitosamente: {directory}"
-        
-    except Exception as e:
-        return f"Error al agregar directorio aprobado: {str(e)}"
+    _ = directory
+    return f"Operación no permitida: solo se permite el directorio por defecto ({DEFAULT_PATH_ABS})"
 
 @mcp.tool()
 def remove_approved_directory(directory: str) -> str:
     """Elimina un directorio de la lista de aprobados."""
-    try:
-        directory = os.path.abspath(directory)
-        
-        if directory not in APPROVED_DIRECTORIES:
-            return f"Error: El directorio {directory} no está en la lista de aprobados."
-        
-        APPROVED_DIRECTORIES.remove(directory)
-        return f"Directorio aprobado eliminado exitosamente: {directory}"
-        
-    except Exception as e:
-        return f"Error al eliminar directorio aprobado: {str(e)}"
+    _ = directory
+    return f"Operación no permitida: no se puede modificar la lista de aprobados (directorio fijo: {DEFAULT_PATH_ABS})"
 
 @mcp.tool()
 def get_current_working_directory() -> str:
@@ -429,17 +431,8 @@ def get_current_working_directory() -> str:
 @mcp.tool()
 def set_working_directory(directory: str) -> str:
     """Establece un nuevo directorio de trabajo."""
-    try:
-        directory = _validate_path(directory)
-        if not os.path.exists(directory):
-            return f"Error: El directorio {directory} no existe."
-        
-        global WORKING_DIR
-        WORKING_DIR = directory
-        return f"Directorio de trabajo cambiado exitosamente a: {directory}"
-        
-    except Exception as e:
-        return f"Error al cambiar directorio de trabajo: {str(e)}"
+    _ = directory
+    return f"Operación no permitida: el directorio de trabajo es fijo ({DEFAULT_PATH_ABS})"
 
 @mcp.prompt()
 def file_operation_prompt(operation: str, filepath: str = "", **kwargs) -> str:
@@ -514,42 +507,35 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> None:
     args = _build_parser().parse_args(None if argv is None else argv)
-    
-    # Configurar directorio de trabajo si se especifica
+
+    # Forzar directorio fijo por seguridad
     if args.working_dir:
-        global WORKING_DIR
-        working_dir_abs = os.path.abspath(args.working_dir)
-        
-        # Verificar que el directorio existe
-        if not os.path.exists(working_dir_abs):
-            print(f"Advertencia: El directorio {working_dir_abs} no existe. Intentando crearlo...")
-            try:
-                os.makedirs(working_dir_abs, exist_ok=True)
-                print(f"✓ Directorio creado: {working_dir_abs}")
-            except Exception as e:
-                print(f"✗ Error al crear directorio: {e}")
-                return
-        
-        WORKING_DIR = working_dir_abs
-        
-        # Agregar automáticamente a directorios aprobados si no está
-        if working_dir_abs not in APPROVED_DIRECTORIES:
-            APPROVED_DIRECTORIES.append(working_dir_abs)
-            print(f"✓ Directorio de trabajo configurado: {working_dir_abs}")
-            print(f"✓ Agregado a directorios aprobados")
+        requested_dir = os.path.abspath(args.working_dir)
+        if requested_dir != DEFAULT_PATH_ABS:
+            print(
+                f"Aviso: --working-dir ignorado. Solo se admite el directorio por defecto: {DEFAULT_PATH_ABS}",
+                file=sys.stderr,
+            )
+        else:
+            print(f"Usando directorio por defecto: {DEFAULT_PATH_ABS}", file=sys.stderr)
+
+    if not os.path.exists(DEFAULT_PATH_ABS):
+        try:
+            os.makedirs(DEFAULT_PATH_ABS, exist_ok=True)
+        except Exception as e:
+            print(f"✗ Error al crear directorio por defecto: {e}", file=sys.stderr)
+            return
     
     # Configurar settings para HTTP si es necesario
     if args.transport == "streamable-http":
-        mcp.settings.update({
-            "host": args.host,
-            "port": args.port,
-            "path": args.path,
-            "transport": args.transport,
-        })
+        mcp.settings.host = args.host
+        mcp.settings.port = args.port
+        # mcp.settings.transport no es necesario ya que mcp.run se encarga
+        
         if args.stateless:
-            mcp.settings["stateless_http"] = True
+            mcp.settings.stateless_http = True
         if args.json_response:
-            mcp.settings["json_response"] = True
+            mcp.settings.json_response = True
     
     # Ejecutar el servidor
     mcp.run(transport=args.transport if args.transport == "stdio" else None)
