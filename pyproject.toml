@@ -1,19 +1,33 @@
 [project]
-name = "base-mcp"
+name = "mcp-template"
 version = "0.1.0"
-description = "Plantilla base de servidor MCP usando FastMCP - Weather tools, resources y prompts"
+description = "MCP server template with FastMCP — weather tools, secure file manager, and hello-world examples"
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = [
-    "mcp>=1.2.0",
+    "mcp>=2.0,<3",
     "httpx>=0.27.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "ruff>=0.4.0",
+    "pytest>=8.0.0",
     "mcpo>=0.1.0",
 ]
 
 [project.scripts]
 weather-mcp = "server:main"
+hello-mcp = "hello_mcp:main"
+file-mcp = "file_mcp:main"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

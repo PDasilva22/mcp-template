@@ -1,6 +1,8 @@
-# file_manager_mcp.py
+"""MCP File Manager Server
 
-"""Simple MCP server with file management capabilities."""
+A security-focused MCP server providing file management capabilities
+with directory whitelisting and path validation.
+"""
 
 from __future__ import annotations
 
@@ -12,131 +14,143 @@ from pathlib import Path
 from textwrap import dedent
 from typing import Sequence
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
-mcp = FastMCP("file-manager")
+mcp = MCPServer("file-manager")
 
-# Directorio de trabajo predeterminado según el SO
+# Default working directory for file operations
 DEFAULT_PATH = Path.home() / "mcp_files"
 DEFAULT_PATH_ABS = os.path.abspath(str(DEFAULT_PATH))
 
-# Directorios aprobados (solo se permiten operaciones en estos)
-APPROVED_DIRECTORIES = [
-    str(DEFAULT_PATH),
-]
+# Approved directories (operations restricted to these)
+APPROVED_DIRECTORIES: list[str] = [str(DEFAULT_PATH)]
 
-# Directorio de trabajo actual (fijo por seguridad)
+# Current working directory (fixed for security)
 WORKING_DIR = str(DEFAULT_PATH)
 
+
 def _is_directory_approved(directory: str) -> bool:
-    """Verifica si el directorio está dentro del directorio por defecto."""
+    """Check if a directory is within the approved paths."""
     abs_path = os.path.abspath(directory)
     try:
         return os.path.commonpath([abs_path, DEFAULT_PATH_ABS]) == DEFAULT_PATH_ABS
     except ValueError:
         return False
 
+
 def _validate_path(path: str) -> str:
-    """Valida y normaliza la ruta."""
+    """Validates and normalizes a file path against approved directories."""
     abs_path = os.path.abspath(path)
-    # Si el path es relativo al WORKING_DIR, lo hacemos absoluto
+    # Convert relative paths to absolute using WORKING_DIR
     if not os.path.isabs(path):
         abs_path = os.path.abspath(os.path.join(WORKING_DIR, path))
-    
+
     parent_dir = os.path.dirname(abs_path)
     if not _is_directory_approved(parent_dir) and not _is_directory_approved(abs_path):
-        raise ValueError(f"Acceso denegado: {abs_path} no está en directorios aprobados")
+        raise ValueError(f"Access denied: {abs_path} not in approved directories")
     return abs_path
+
 
 @mcp.tool()
 def list_files(directory: str = WORKING_DIR) -> str:
-    """Lista archivos en un directorio."""
+    """List files in a directory.
+
+    Args:
+        directory: Directory path (defaults to WORKING_DIR)
+
+    Returns:
+        Formatted listing of files and subdirectories.
+    """
     try:
         directory = _validate_path(directory)
         if not os.path.exists(directory):
-            return f"Directorio no encontrado: {directory}"
-        
+            return f"Directory not found: {directory}"
+
         files = []
-        for item in os.listdir(directory):
+        for item in sorted(os.listdir(directory)):
             item_path = os.path.join(directory, item)
             if os.path.isfile(item_path):
                 files.append(f"📄 {item}")
             else:
                 files.append(f"📁 {item}")
-        
-        return "\n".join(files) if files else "Directorio vacío"
+
+        return "\n".join(files) if files else "Empty directory"
     except Exception as e:
-        return f"Error al listar archivos: {str(e)}"
+        return f"Error listing files: {str(e)}"
+
 
 @mcp.tool()
 def list_directory_tree(directory: str = WORKING_DIR, max_depth: int = 3) -> str:
-    """Lista recursivamente todo el contenido de un directorio en forma de árbol.
-    
+    """Recursively list all content in a directory tree.
+
     Args:
-        directory: Directorio base a listar (por defecto usa el directorio de trabajo)
-        max_depth: Profundidad máxima de recursión (por defecto 3 niveles)
+        directory: Base directory to list (defaults to WORKING_DIR)
+        max_depth: Maximum recursion depth (default: 3)
+
+    Returns:
+        Tree-formatted string of directory contents.
     """
     try:
         directory = _validate_path(directory)
         if not os.path.exists(directory):
-            return f"Directorio no encontrado: {directory}"
-        
+            return f"Directory not found: {directory}"
+
         if not os.path.isdir(directory):
-            return f"No es un directorio: {directory}"
-        
-        def build_tree(path: str, prefix: str = "", depth: int = 0) -> list:
-            """Construye el árbol de directorios recursivamente."""
+            return f"Not a directory: {directory}"
+
+        def build_tree(path: str, prefix: str = "", depth: int = 0) -> list[str]:
+            """Recursively build the directory tree."""
             if depth >= max_depth:
                 return []
-            
-            items = []
+
+            items: list[str] = []
             try:
                 entries = sorted(os.listdir(path))
-                # Separar directorios y archivos
                 dirs = [e for e in entries if os.path.isdir(os.path.join(path, e))]
                 files = [e for e in entries if os.path.isfile(os.path.join(path, e))]
-                
-                # Procesar archivos primero
+
+                # Process files first
                 for i, file in enumerate(files):
                     is_last = (i == len(files) - 1) and len(dirs) == 0
                     connector = "└── " if is_last else "├── "
                     items.append(f"{prefix}{connector}📄 {file}")
-                
-                # Procesar directorios
+
+                # Process directories
                 for i, dir_name in enumerate(dirs):
                     is_last = i == len(dirs) - 1
                     connector = "└── " if is_last else "├── "
                     items.append(f"{prefix}{connector}📁 {dir_name}/")
-                    
-                    # Recursión
+
+                    # Recursion
                     extension = "    " if is_last else "│   "
                     dir_path = os.path.join(path, dir_name)
                     items.extend(build_tree(dir_path, prefix + extension, depth + 1))
-                    
+
             except PermissionError:
-                items.append(f"{prefix}└── [Acceso denegado]")
-            
+                items.append(f"{prefix}└── [Access denied]")
+
             return items
-        
+
         tree_lines = [f"📁 {os.path.basename(directory) or directory}/"]
         tree_lines.extend(build_tree(directory))
-        
+
         return "\n".join(tree_lines)
     except Exception as e:
-        return f"Error al listar árbol de directorios: {str(e)}"
+        return f"Error listing directory tree: {str(e)}"
+
 
 @mcp.tool()
 def get_working_directory_info() -> str:
-    """Obtiene información completa sobre el directorio de trabajo actual."""
+    """Get complete information about the current working directory."""
     try:
         if not os.path.exists(WORKING_DIR):
-            return f"El directorio de trabajo {WORKING_DIR} no existe."
-        
-        # Contar archivos y directorios
+            return f"Working directory {WORKING_DIR} does not exist."
+
+        # Count files and directories
         total_files = 0
         total_dirs = 0
         total_size = 0
-        
+
         for root, dirs, files in os.walk(WORKING_DIR):
             total_dirs += len(dirs)
             total_files += len(files)
@@ -144,334 +158,431 @@ def get_working_directory_info() -> str:
                 try:
                     file_path = os.path.join(root, file)
                     total_size += os.path.getsize(file_path)
-                except:
+                except OSError:
                     pass
-        
-        # Convertir tamaño a formato legible
-        def format_size(size):
-            for unit in ['B', 'KB', 'MB', 'GB']:
+
+        # Convert size to human-readable format
+        def format_size(size: int) -> str:
+            for unit in ["B", "KB", "MB", "GB"]:
                 if size < 1024.0:
                     return f"{size:.2f} {unit}"
                 size /= 1024.0
             return f"{size:.2f} TB"
-        
-        info = f"""📂 Información del Directorio de Trabajo
 
-Ruta: {WORKING_DIR}
-Aprobado: {"✓ Sí" if WORKING_DIR in APPROVED_DIRECTORIES else "✗ No (agregar con add_approved_directory)"}
-
-Estadísticas:
-  • Archivos: {total_files}
-  • Directorios: {total_dirs}
-  • Tamaño total: {format_size(total_size)}
-
-Directorios aprobados activos:
-{chr(10).join([f"  • {d}" for d in APPROVED_DIRECTORIES])}
-"""
+        info = (
+            f"📂 Working Directory Information\n\n"
+            f"Path: {WORKING_DIR}\n"
+            f"Approved: {'✓ Yes' if WORKING_DIR in APPROVED_DIRECTORIES else '✗ No (add with add_approved_directory)'}\n\n"
+            f"Statistics:\n"
+            f"  • Files: {total_files}\n"
+            f"  • Directories: {total_dirs}\n"
+            f"  • Total size: {format_size(total_size)}\n\n"
+            f"Active approved directories:\n"
+            f"{chr(10).join([f'  • {d}' for d in APPROVED_DIRECTORIES])}"
+        )
         return info.strip()
     except Exception as e:
-        return f"Error al obtener información del directorio: {str(e)}"
+        return f"Error getting directory info: {str(e)}"
+
 
 @mcp.tool()
 def read_file(filepath: str) -> str:
-    """Lee el contenido de un archivo."""
+    """Reads file content.
+
+    Args:
+        filepath: Path to the file to read
+
+    Returns:
+        File content as string.
+    """
     try:
         filepath = _validate_path(filepath)
         if not os.path.exists(filepath):
-            return f"Archivo no encontrado: {filepath}"
-        
+            return f"File not found: {filepath}"
+
         if not os.path.isfile(filepath):
-            return f"No es un archivo: {filepath}"
-        
-        with open(filepath, 'r', encoding='utf-8') as f:
+            return f"Not a file: {filepath}"
+
+        with open(filepath, "r", encoding="utf-8") as f:
             content = f.read()
         return content
     except Exception as e:
-        return f"Error al leer archivo: {str(e)}"
+        return f"Error reading file: {str(e)}"
+
 
 @mcp.tool()
 def write_file(filepath: str, content: str, overwrite: bool = False) -> str:
-    """Escribe contenido en un archivo."""
+    """Writes content to a file.
+
+    Args:
+        filepath: Target file path
+        content: Text content to write
+        overwrite: If True, overwrite existing file (default: False)
+
+    Returns:
+        Result message.
+    """
     try:
         filepath = _validate_path(filepath)
         if not overwrite and os.path.exists(filepath):
-            return f"Error: El archivo {filepath} ya existe. Usa overwrite=true para sobrescribir."
-        
-        # Crear directorio si no existe
+            return f"Error: File {filepath} already exists. Use overwrite=True to override."
+
+        # Create parent directory if it doesn't exist
         os.makedirs(os.path.dirname(filepath), exist_ok=True)
-        
-        with open(filepath, 'w', encoding='utf-8') as f:
+
+        with open(filepath, "w", encoding="utf-8") as f:
             f.write(content)
-        return f"Archivo escrito exitosamente: {filepath}"
+        return f"File written: {filepath}"
     except Exception as e:
-        return f"Error al escribir archivo: {str(e)}"
+        return f"Error writing file: {str(e)}"
+
 
 @mcp.tool()
 def create_file(filepath: str, content: str = "") -> str:
-    """Crea un nuevo archivo (sin sobrescribir si ya existe)."""
+    """Creates a new file (won't overwrite if exists).
+
+    Args:
+        filepath: Target file path
+        content: Initial content (default: empty)
+
+    Returns:
+        Result message.
+    """
     try:
         filepath = _validate_path(filepath)
         if os.path.exists(filepath):
-            return f"Error: El archivo {filepath} ya existe."
+            return f"Error: File {filepath} already exists."
 
         os.makedirs(os.path.dirname(filepath), exist_ok=True)
 
-        with open(filepath, 'w', encoding='utf-8') as f:
+        with open(filepath, "w", encoding="utf-8") as f:
             f.write(content)
-        return f"Archivo creado exitosamente: {filepath}"
+        return f"File created: {filepath}"
     except Exception as e:
-        return f"Error al crear archivo: {str(e)}"
+        return f"Error creating file: {str(e)}"
+
 
 @mcp.tool()
 def move_file(src: str, dst: str) -> str:
-    """Mueve un archivo o directorio."""
+    """Moves a file or directory.
+
+    Args:
+        src: Source path
+        dst: Destination path
+
+    Returns:
+        Result message.
+    """
     try:
         src = _validate_path(src)
         dst = _validate_path(dst)
-        
+
         if not os.path.exists(src):
-            return f"Error: El archivo o directorio {src} no existe."
-        
-        # Crear directorio destino si no existe
+            return f"Error: Source {src} does not exist."
+
+        # Create destination directory if it doesn't exist
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        
+
         shutil.move(src, dst)
-        return f"Archivo movido exitosamente de {src} a {dst}"
+        return f"File moved from {src} to {dst}"
     except Exception as e:
-        return f"Error al mover archivo: {str(e)}"
+        return f"Error moving file: {str(e)}"
+
 
 @mcp.tool()
 def delete_file(filepath: str, confirm: bool = False) -> str:
-    """Elimina un archivo."""
+    """Deletes a file.
+
+    Args:
+        filepath: Path to the file to delete
+        confirm: Must be True to proceed (default: False)
+
+    Returns:
+        Result message.
+    """
     try:
         filepath = _validate_path(filepath)
         if not confirm:
-            return f"Error: Eliminación requiere confirmación. Usa delete_file('{filepath}', confirm=true)"
-        
+            return f"Error: Deletion requires confirmation. Use delete_file('{filepath}', confirm=True)"
+
         if not os.path.exists(filepath):
-            return f"Error: El archivo {filepath} no existe."
-        
+            return f"Error: File {filepath} does not exist."
+
         if not os.path.isfile(filepath):
-            return f"Error: {filepath} no es un archivo."
-        
+            return f"Error: {filepath} is not a file."
+
         os.remove(filepath)
-        return f"Archivo eliminado exitosamente: {filepath}"
+        return f"File deleted: {filepath}"
     except Exception as e:
-        return f"Error al eliminar archivo: {str(e)}"
+        return f"Error deleting file: {str(e)}"
+
 
 @mcp.tool()
 def create_directory(path: str) -> str:
-    """Crea un nuevo directorio."""
+    """Creates a new directory.
+
+    Args:
+        path: Directory path to create
+
+    Returns:
+        Result message.
+    """
     try:
         path = _validate_path(path)
         os.makedirs(path, exist_ok=True)
-        return f"Directorio creado exitosamente: {path}"
+        return f"Directory created: {path}"
     except Exception as e:
-        return f"Error al crear directorio: {str(e)}"
+        return f"Error creating directory: {str(e)}"
+
 
 @mcp.tool()
 def get_file_info(filepath: str) -> str:
-    """Obtiene información detallada de un archivo."""
+    """Gets detailed file information.
+
+    Args:
+        filepath: Path to the file
+
+    Returns:
+        Formatted file metadata.
+    """
     try:
         filepath = _validate_path(filepath)
         if not os.path.exists(filepath):
-            return f"Error: El archivo {filepath} no existe."
-        
+            return f"Error: File {filepath} does not exist."
+
         stat = os.stat(filepath)
         info = {
-            "ruta": filepath,
-            "nombre": os.path.basename(filepath),
-            "tamaño": f"{stat.st_size} bytes",
-            "creado": stat.st_ctime,
-            "modificado": stat.st_mtime,
-            "permisos": oct(stat.st_mode)[-3:],
-            "es_directorio": os.path.isdir(filepath),
-            "es_archivo": os.path.isfile(filepath)
+            "path": filepath,
+            "name": os.path.basename(filepath),
+            "size": f"{stat.st_size} bytes",
+            "created": stat.st_ctime,
+            "modified": stat.st_mtime,
+            "permissions": oct(stat.st_mode)[-3:],
+            "is_directory": os.path.isdir(filepath),
+            "is_file": os.path.isfile(filepath),
         }
-        
-        return f"Información del archivo:\n" + "\n".join([f"{k}: {v}" for k, v in info.items()])
+
+        return "File info:\n" + "\n".join(f"{k}: {v}" for k, v in info.items())
     except Exception as e:
-        return f"Error al obtener información del archivo: {str(e)}"
+        return f"Error getting file info: {str(e)}"
+
 
 @mcp.tool()
 def copy_file(src: str, dst: str) -> str:
-    """Copia un archivo."""
+    """Copies a file.
+
+    Args:
+        src: Source file path
+        dst: Destination file path
+
+    Returns:
+        Result message.
+    """
     try:
         src = _validate_path(src)
         dst = _validate_path(dst)
-        
+
         if not os.path.exists(src):
-            return f"Error: El archivo fuente {src} no existe."
-        
+            return f"Error: Source file {src} does not exist."
+
         if not os.path.isfile(src):
-            return f"Error: {src} no es un archivo."
-        
-        # Crear directorio destino si no existe
+            return f"Error: {src} is not a file."
+
+        # Create destination directory if it doesn't exist
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        
+
         shutil.copy2(src, dst)
-        return f"Archivo copiado exitosamente de {src} a {dst}"
+        return f"File copied from {src} to {dst}"
     except Exception as e:
-        return f"Error al copiar archivo: {str(e)}"
+        return f"Error copying file: {str(e)}"
+
 
 @mcp.tool()
 def search_files(directory: str, pattern: str = "", file_type: str = "") -> str:
-    """Busca archivos en un directorio por patrón y tipo."""
+    """Searches files in a directory by pattern and type.
+
+    Args:
+        directory: Base directory to search
+        pattern: Substring to match in filenames (default: match all)
+        file_type: File extension to match, e.g. "py" (default: match all)
+
+    Returns:
+        List of matching file paths.
+    """
     try:
         directory = _validate_path(directory)
         if not os.path.exists(directory):
-            return f"Error: El directorio {directory} no existe."
-        
+            return f"Error: Directory {directory} does not exist."
+
         if not os.path.isdir(directory):
-            return f"Error: {directory} no es un directorio."
-        
+            return f"Error: {directory} is not a directory."
+
         results = []
-        for root, dirs, files in os.walk(directory):
+        for root, _, files in os.walk(directory):
             for file in files:
                 if pattern and pattern not in file:
                     continue
                 if file_type and not file.endswith(f".{file_type}"):
                     continue
-                full_path = os.path.join(root, file)
-                results.append(full_path)
-        
+                results.append(os.path.join(root, file))
+
         if not results:
-            return f"No se encontraron archivos en {directory} que coincidan con los criterios."
-        
-        return "Archivos encontrados:\n" + "\n".join(results)
+            return f"No files found in {directory} matching the criteria."
+
+        return "Files found:\n" + "\n".join(results)
     except Exception as e:
-        return f"Error al buscar archivos: {str(e)}"
+        return f"Error searching files: {str(e)}"
+
 
 @mcp.tool()
 def set_permissions(filepath: str, permissions: str) -> str:
-    """Establece permisos de archivo."""
+    """Sets file permissions (chmod).
+
+    Args:
+        filepath: Path to the file
+        permissions: Permission string in octal (e.g., '755', '0644')
+
+    Returns:
+        Result message.
+    """
     try:
         filepath = _validate_path(filepath)
         if not os.path.exists(filepath):
-            return f"Error: El archivo {filepath} no existe."
-        
-        # Convertir permisos a modo octal
-        perm_mode = int(permissions, 8) if permissions.startswith('0') else int(permissions, 10)
+            return f"Error: File {filepath} does not exist."
+
+        # Convert permissions to octal mode
+        perm_mode = (
+            int(permissions, 8) if permissions.startswith("0") else int(permissions, 10)
+        )
         os.chmod(filepath, perm_mode)
-        return f"Permisos establecidos exitosamente para {filepath}: {permissions}"
+        return f"Permissions set for {filepath}: {permissions}"
     except Exception as e:
-        return f"Error al establecer permisos: {str(e)}"
+        return f"Error setting permissions: {str(e)}"
+
 
 @mcp.tool()
 def list_approved_directories() -> str:
-    """Lista todos los directorios aprobados."""
-    return "Directorios aprobados:\n" + "\n".join([f"- {d}" for d in APPROVED_DIRECTORIES])
+    """Lists all approved directories."""
+    return "Approved directories:\n" + "\n".join(f"- {d}" for d in APPROVED_DIRECTORIES)
+
 
 @mcp.resource("files://welcome")
 def welcome_resource() -> str:
-    """Documento de bienvenida del servidor de gestión de archivos."""
+    """Welcome documentation for the file manager MCP server."""
     return dedent(
         """
-        # Servidor de Gestión de Archivos MCP
-        
-        Este servidor MCP proporciona capacidades de gestión de archivos.
-        
-        ## Herramientas disponibles
-        
-        ### Operaciones básicas
-        - `list_files(directory)`: Lista archivos en un directorio
-        - `list_directory_tree(directory, max_depth)`: Lista recursivamente todo el contenido en forma de árbol
-        - `read_file(filepath)`: Lee el contenido de un archivo
-        - `create_file(filepath, content)`: Crea un archivo nuevo
-        - `write_file(filepath, content, overwrite)`: Escribe contenido en un archivo
-        - `delete_file(filepath, confirm)`: Elimina un archivo (requiere confirmación)
-        
-        ### Operaciones de directorio
-        - `create_directory(path)`: Crea un nuevo directorio
-        - `list_approved_directories()`: Muestra los directorios aprobados
-        - `add_approved_directory(directory)`: Agrega un directorio a la lista de aprobados
-        - `remove_approved_directory(directory)`: Elimina un directorio de la lista
-        - `get_current_working_directory()`: Muestra el directorio de trabajo actual
-        - `get_working_directory_info()`: Información completa del directorio de trabajo (estadísticas, tamaño, etc.)
-        - `set_working_directory(directory)`: Cambia el directorio de trabajo
-        
-        ### Operaciones avanzadas
-        - `move_file(src, dst)`: Mueve un archivo o directorio
-        - `copy_file(src, dst)`: Copia un archivo
-        - `search_files(directory, pattern, file_type)`: Busca archivos por patrón
-        - `get_file_info(filepath)`: Obtiene información detallada de un archivo
-        - `set_permissions(filepath, permissions)`: Establece permisos de archivo
-        
-        ## Seguridad
-        
-        Por seguridad, solo se permiten operaciones en directorios aprobados.
-        Usa `list_approved_directories()` para ver los directorios permitidos.
-        
-        ## Uso rápido
-        
-        1. Ver información del directorio actual: `get_working_directory_info()`
-        2. Ver todo el contenido: `list_directory_tree()`
-        3. Listar archivos: `list_files()`
-        4. Buscar archivos: `search_files(directory, "nombre", "extension")`
+        # MCP File Manager Server
+
+        This MCP server provides secure file management capabilities
+        with directory whitelisting and path traversal protection.
+
+        ## Available Tools
+
+        ### Basic Operations
+        - `list_files(directory)`: List files in a directory
+        - `list_directory_tree(directory, max_depth)`: Recursively list all content as a tree
+        - `read_file(filepath)`: Read file content
+        - `create_file(filepath, content)`: Create a new file
+        - `write_file(filepath, content, overwrite)`: Write content to a file
+        - `delete_file(filepath, confirm)`: Delete a file (requires confirmation)
+
+        ### Directory Operations
+        - `create_directory(path)`: Create a new directory
+        - `list_approved_directories()`: Show approved directories
+        - `get_working_directory_info()`: Full working directory info (stats, size, etc.)
+        - `get_current_working_directory()`: Show current working directory
+
+        ### Advanced Operations
+        - `move_file(src, dst)`: Move a file or directory
+        - `copy_file(src, dst)`: Copy a file
+        - `search_files(directory, pattern, file_type)`: Search files by pattern
+        - `get_file_info(filepath)`: Get detailed file information
+        - `set_permissions(filepath, permissions)`: Set file permissions
+
+        ## Security
+
+        For security, operations are restricted to approved directories only.
+        Use `list_approved_directories()` to view allowed directories.
+
+        ## Quick Start
+
+        1. View current directory info: `get_working_directory_info()`
+        2. See all content: `list_directory_tree()`
+        3. List files: `list_files()`
+        4. Search files: `search_files(directory, "name", "extension")`
         """
     ).strip()
+
 
 @mcp.tool()
 def add_approved_directory(directory: str) -> str:
-    """Agrega un nuevo directorio a la lista de aprobados."""
+    """Adds a new directory to the approved list."""
     _ = directory
-    return f"Operación no permitida: solo se permite el directorio por defecto ({DEFAULT_PATH_ABS})"
+    return f"Operation not allowed: only the default directory is permitted ({DEFAULT_PATH_ABS})"
+
 
 @mcp.tool()
 def remove_approved_directory(directory: str) -> str:
-    """Elimina un directorio de la lista de aprobados."""
+    """Removes a directory from the approved list."""
     _ = directory
-    return f"Operación no permitida: no se puede modificar la lista de aprobados (directorio fijo: {DEFAULT_PATH_ABS})"
+    return f"Operation not allowed: the approved list cannot be modified (fixed directory: {DEFAULT_PATH_ABS})"
+
 
 @mcp.tool()
 def get_current_working_directory() -> str:
-    """Obtiene el directorio de trabajo actual."""
-    return f"Directorio de trabajo actual: {WORKING_DIR}"
+    """Gets the current working directory."""
+    return f"Current working directory: {WORKING_DIR}"
+
 
 @mcp.tool()
 def set_working_directory(directory: str) -> str:
-    """Establece un nuevo directorio de trabajo."""
+    """Sets a new working directory."""
     _ = directory
-    return f"Operación no permitida: el directorio de trabajo es fijo ({DEFAULT_PATH_ABS})"
+    return f"Operation not allowed: the working directory is fixed ({DEFAULT_PATH_ABS})"
+
 
 @mcp.prompt()
 def file_operation_prompt(operation: str, filepath: str = "", **kwargs) -> str:
+    """A prompt template for file operations."""
     return dedent(
         f"""
-        Eres un asistente que ayuda a gestionar archivos.
-        Operación solicitada: {operation}
-        Archivo/Path: {filepath}
-        
-        Instrucciones:
-        1. Verifica que el directorio esté aprobado
-        2. Realiza la operación solicitada
-        3. Si es eliminación, asegúrate de que el usuario haya confirmado
-        4. Devuelve resultados claros y útiles
-        
-        Parámetros: {kwargs}
+        You are an assistant that helps manage files.
+        Requested operation: {operation}
+        File/Path: {filepath}
+
+        Instructions:
+        1. Verify the directory is approved
+        2. Perform the requested operation
+        3. For deletions, make sure the user has confirmed
+        4. Return clear and useful results
+
+        Parameters: {kwargs}
         """
     ).strip()
 
+
 @mcp.prompt()
 def directory_management_prompt() -> str:
+    """A prompt template for directory management."""
     return dedent(
         """
-        Eres un asistente especializado en gestión de directorios.
-        Puedes:
-        - Listar directorios aprobados
-        - Agregar nuevos directorios aprobados
-        - Eliminar directorios de la lista de aprobados
-        - Cambiar el directorio de trabajo actual
-        - Mostrar información del directorio actual
-        
-        Instrucciones:
-        1. Si el usuario solicita ver directorios aprobados, usa list_approved_directories()
-        2. Si solicita agregar un directorio, usa add_approved_directory()
-        3. Si solicita eliminar un directorio, usa remove_approved_directory()
-        4. Si solicita cambiar el directorio de trabajo, usa set_working_directory()
-        5. Si no estás seguro, pregunta por clarificaciones
+        You are a directory management specialist.
+        You can:
+        - List approved directories
+        - Add new approved directories
+        - Remove directories from the approved list
+        - Change the current working directory
+        - Show information about the current directory
+
+        Instructions:
+        1. If the user asks to view approved directories, use list_approved_directories()
+        2. If they want to add a directory, use add_approved_directory()
+        3. If they want to remove a directory, use remove_approved_directory()
+        4. If they want to change the working directory, use set_working_directory()
+        5. If unsure, ask for clarification
         """
     ).strip()
+
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -490,9 +601,15 @@ def _build_parser() -> argparse.ArgumentParser:
         default="stdio",
         help="Transport to use (default: stdio)",
     )
-    parser.add_argument("--host", default="127.0.0.1", help="HTTP host (default: 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=8000, help="HTTP port (default: 8000)")
-    parser.add_argument("--path", default="/mcp", help="HTTP path (default: /mcp)")
+    parser.add_argument(
+        "--host", default="127.0.0.1", help="HTTP host (default: 127.0.0.1)"
+    )
+    parser.add_argument(
+        "--port", type=int, default=8000, help="HTTP port (default: 8000)"
+    )
+    parser.add_argument(
+        "--path", default="/mcp", help="HTTP path (default: /mcp)"
+    )
     parser.add_argument(
         "--stateless",
         action="store_true",
@@ -505,58 +622,60 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     return parser
 
+
 def main(argv: Sequence[str] | None = None) -> None:
     args = _build_parser().parse_args(None if argv is None else argv)
 
-    # Forzar directorio fijo por seguridad
+    # Enforce fixed directory for security
     if args.working_dir:
         requested_dir = os.path.abspath(args.working_dir)
         if requested_dir != DEFAULT_PATH_ABS:
             print(
-                f"Aviso: --working-dir ignorado. Solo se admite el directorio por defecto: {DEFAULT_PATH_ABS}",
+                f"Warning: --working-dir ignored. Only the default directory is allowed: {DEFAULT_PATH_ABS}",
                 file=sys.stderr,
             )
         else:
-            print(f"Usando directorio por defecto: {DEFAULT_PATH_ABS}", file=sys.stderr)
+            print(f"Using default directory: {DEFAULT_PATH_ABS}", file=sys.stderr)
 
     if not os.path.exists(DEFAULT_PATH_ABS):
         try:
             os.makedirs(DEFAULT_PATH_ABS, exist_ok=True)
         except Exception as e:
-            print(f"✗ Error al crear directorio por defecto: {e}", file=sys.stderr)
+            print(f"✗ Error creating default directory: {e}", file=sys.stderr)
             return
-    
-    # Configurar settings para HTTP si es necesario
+
+    # Run the server
     if args.transport == "streamable-http":
-        mcp.settings.host = args.host
-        mcp.settings.port = args.port
-        # mcp.settings.transport no es necesario ya que mcp.run se encarga
-        
-        if args.stateless:
-            mcp.settings.stateless_http = True
-        if args.json_response:
-            mcp.settings.json_response = True
-    
-    # Ejecutar el servidor
-    mcp.run(transport=args.transport if args.transport == "stdio" else None)
+        mcp.run(
+            transport="streamable-http",
+            host=args.host,
+            port=args.port,
+            streamable_http_path=args.path,
+            stateless_http=args.stateless,
+            json_response=args.json_response,
+        )
+    else:
+        mcp.run(transport="stdio")
+
 
 if __name__ == "__main__":
     main()
 
-# Ejemplo de uso interactivo:
+
+# Example usage:
 """
-# Listar directorios aprobados
+# List approved directories
 list_approved_directories()
 
-# Agregar un nuevo directorio aprobado
-add_approved_directory('/home/user/nuevo_directorio')
+# Add a new approved directory
+add_approved_directory('/home/user/new_directory')
 
-# Eliminar un directorio de la lista de aprobados
-remove_approved_directory('/home/user/nuevo_directorio')
+# Remove a directory from the approved list
+remove_approved_directory('/home/user/new_directory')
 
-# Cambiar el directorio de trabajo actual
-set_working_directory('/home/user/nuevo_directorio')
+# Change the current working directory
+set_working_directory('/home/user/new_directory')
 
-# Mostrar el directorio de trabajo actual
+# Show the current working directory
 get_current_working_directory()
 """

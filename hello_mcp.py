@@ -8,9 +8,9 @@ import argparse
 from textwrap import dedent
 from typing import Sequence
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
-mcp = FastMCP("hello-world")
+mcp = MCPServer("hello-world")
 
 
 @mcp.tool()
@@ -79,14 +79,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = _build_parser().parse_args(None if argv is None else list(argv))
 
     if args.transport == "streamable-http":
-        settings = mcp.settings
-        settings.host = args.host
-        settings.port = args.port
-        settings.streamable_http_path = args.path
-        settings.stateless_http = args.stateless
-        settings.json_response = args.json_response
-
-    mcp.run(transport=args.transport)
+        mcp.run(
+            transport="streamable-http",
+            host=args.host,
+            port=args.port,
+            streamable_http_path=args.path,
+            stateless_http=args.stateless,
+            json_response=args.json_response,
+        )
+    else:
+        mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":

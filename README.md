@@ -1,197 +1,59 @@
-# Plantilla base MCP (FastMCP)
+# MCP Template — FastMCP Starter
 
-Colección de servidores MCP en Python usando el SDK oficial `mcp` 1.2+. Incluye tres ejemplos completos que sirven como plantilla para crear tus propios servidores MCP:
+A collection of production-ready MCP (Model Context Protocol) server templates using the official `mcp` 1.2+ Python SDK. Demonstrates tools, resources, and prompts in real-world patterns — ready to use with Claude Desktop, Open WebUI, or any MCP client.
 
-1. **🌦️ Weather Server** - Herramientas meteorológicas con datos del National Weather Service (NWS)
-2. **📁 File Manager Server** - Gestión segura de archivos con directorios aprobados
-3. **👋 Hello World Server** - Ejemplo minimalista para aprender la estructura básica
+## 📦 Included Servers
 
-Cada servidor demuestra herramientas, recursos y prompts reales, listos para usar con Claude Desktop, Open WebUI o cualquier cliente MCP.
+| Server | Purpose | File | Port (suggested) |
+|---|---|---|---|
+| 🌦️ **Weather** | Real-time alerts & forecasts (NWS API) | `server.py` | 8002 |
+| 📁 **File Manager** | File operations with directory whitelisting | `file_mcp.py` | 8003 |
+| 👋 **Hello World** | Minimal server showing tools, resources, prompts | `hello_mcp.py` | 8004 |
 
-## Requisitos
+Each server follows the official FastMCP pattern: create a `FastMCP` instance, register tools with `@mcp.tool()`, define resources with `@mcp.resource()`, implement prompts with `@mcp.prompt()`, and expose a CLI to choose the transport (STDIO/HTTP).
 
-- Python 3.10+
-- Dependencias declaradas en `pyproject.toml` (`mcp`, `httpx`)
-- Opcional: [uv](https://github.com/astral-sh/uv) para gestionar entornos rápidamente
-- Recomendado: `mcpo` para desarrollo y pruebas con HTTP ([mcp.run/mcpo](https://mcp.run/mcpo))
+## ⚡ Quick Start
 
-## Instalación
+### 1. Install
 
 ```bash
-# Opción 1: Con uv (recomendado)
+# Using uv (recommended)
 uv sync
 
-# Opción 2: Con pip y requirements.txt
-pip install -r requirements.txt
-
-# Opción 3: Instalar en modo editable con todas las dependencias dev
+# Using pip
 pip install -e ".[dev]"
 
-# Instalar mcpo para desarrollo con HTTP (recomendado)
+# Optional: mcpo for STDIO→HTTP proxying
 pip install mcpo
 ```
 
-Esto instalará las dependencias necesarias (`mcp`, `httpx`) en tu entorno.
+### 2. Run a server
 
-## ¿Qué es mcpo y por qué lo usamos?
-
-`mcpo` (Model Context Protocol Over HTTP) es una utilidad oficial del ecosistema MCP que actúa como un **proxy HTTP** para servidores MCP. Permite ejecutar cualquier servidor MCP (que normalmente usa STDIO) y exponerlo automáticamente vía HTTP/Server-Sent Events (SSE), facilitando:
-
-- **Desarrollo y pruebas**: Interactuar con el servidor desde navegadores, Postman o herramientas HTTP estándar.
-- **Integración con clientes web**: Open WebUI, interfaces personalizadas o dashboards que consumen APIs HTTP.
-- **Depuración simplificada**: Inspeccionar requests/responses en tiempo real sin necesidad de configurar transportes complejos.
-
-En resumen, `mcpo` convierte tu servidor STDIO en un endpoint HTTP sin modificar tu código, ideal para desarrollo rápido.
-
-## Ejecutar el servidor
-
-### Opción 1: STDIO (Claude Desktop, CLI)
-
-Modo estándar para clientes MCP nativos (Claude Desktop, código interactivo):
+**STDIO (for Claude Desktop, native MCP clients):**
 
 ```bash
-# Usando el entry point del proyecto
-uv run weather-mcp
-
-# Alternativas equivalentes
-python server.py
-python main.py
-# Windows (venv local)
-.venv\Scripts\python.exe server.py
-
-# macOS/Linux (venv local)
-.venv/bin/python server.py
+uv run weather-mcp        # or: python server.py
+file-mcp                  # or: python file_mcp.py
+hello-mcp                 # or: python hello_mcp.py
 ```
 
-El proceso escucha por STDIO, listo para ser adjuntado por cualquier cliente MCP.
-
-### Opción 2: HTTP con mcpo (Recomendado para desarrollo)
-
-**Este es el comando correcto** para exponer el servidor vía HTTP usando `mcpo`:
+**HTTP with mcpo (recommended for development):**
 
 ```bash
 mcpo --host 0.0.0.0 --port 8002 -- python server.py
-```
-
-El servidor quedará disponible en `http://0.0.0.0:8002` y podrá recibir conexiones HTTP estándar. `mcpo` se encarga de traducir las peticiones HTTP a mensajes MCP STDIO y viceversa.
-
-Parámetros útiles de `mcpo`:
-- `--host`: interfaz de escucha (por defecto `127.0.0.1`).
-- `--port`: puerto TCP (por defecto `3000`).
-- `--`: separa los argumentos de mcpo de los del servidor Python.
-
-### Opción 3: HTTP nativo (avanzado)
-
-El servidor también soporta HTTP nativo mediante argumentos CLI internos:
-
-```bash
-python server.py --transport http --host 0.0.0.0 --port 9000
-```
-
-Sin embargo, **recomendamos usar `mcpo` en su lugar** porque ofrece mejor compatibilidad, logging y es el estándar en el ecosistema MCP.
-
-## Servidores MCP disponibles
-
-Este proyecto incluye tres servidores MCP de ejemplo que puedes ejecutar:
-
-### 1. Weather MCP Server (`server.py`)
-
-Servidor meteorológico con herramientas para consultar alertas y pronósticos del National Weather Service.
-
-**Ejecutar con mcpo:**
-```bash
-# STDIO vía mcpo en puerto 8002
-mcpo --host 0.0.0.0 --port 8002 -- python server.py
-```
-
-**Herramientas disponibles:**
-- `get_alerts(state)` - Alertas meteorológicas por estado
-- `get_forecast(latitude, longitude)` - Pronóstico para coordenadas
-
----
-
-### 2. File Manager MCP Server (`file_mcp.py`)
-
-Servidor de gestión de archivos con operaciones seguras en directorios aprobados.
-
-**Ejecutar con mcpo:**
-```bash
-# Con directorio de trabajo personalizado
-mcpo --host 0.0.0.0 --port 8003 -- python file_mcp.py --working-dir ./mcp_files
-
-# Sin directorio personalizado (usa directorios por defecto)
 mcpo --host 0.0.0.0 --port 8003 -- python file_mcp.py
-```
-
-**Herramientas disponibles:**
-- `list_files(directory)` - Lista archivos
-- `read_file(filepath)` - Lee contenido
-- `write_file(filepath, content, overwrite)` - Escribe archivo
-- `delete_file(filepath, confirm)` - Elimina archivo
-- `copy_file(src, dst)` - Copia archivo
-- `move_file(src, dst)` - Mueve archivo
-- `search_files(directory, pattern, file_type)` - Busca archivos
-- `create_directory(path)` - Crea directorio
-- `get_file_info(filepath)` - Información del archivo
-- `set_permissions(filepath, permissions)` - Establece permisos
-- `list_approved_directories()` - Directorios aprobados
-- `add_approved_directory(directory)` - Agrega directorio aprobado
-- `remove_approved_directory(directory)` - Elimina directorio aprobado
-- `get_current_working_directory()` - Directorio actual
-- `set_working_directory(directory)` - Cambia directorio
-
-**Argumentos especiales:**
-- `--working-dir` / `-w`: Establece el directorio de trabajo y lo agrega automáticamente a los directorios aprobados
-
----
-
-### 3. Hello World MCP Server (`hello_mcp.py`)
-
-Servidor de ejemplo simple para aprender la estructura básica de MCP.
-
-**Ejecutar con mcpo:**
-```bash
-# STDIO vía mcpo en puerto 8004
 mcpo --host 0.0.0.0 --port 8004 -- python hello_mcp.py
 ```
 
-**Herramientas disponibles:**
-- `hello_world(name)` - Saluda a alguien
+**Native HTTP (advanced):**
 
----
-
-### Comparación rápida
-
-| Servidor | Puerto sugerido | Propósito | Archivo |
-|----------|-----------------|-----------|---------|
-| Weather | 8002 | Datos meteorológicos NWS | `server.py` |
-| File Manager | 8003 | Gestión de archivos | `file_mcp.py` |
-| Hello World | 8004 | Ejemplo básico | `hello_mcp.py` |
-
-**Nota:** Puedes ejecutar varios servidores simultáneamente usando diferentes puertos.
-
-## Integración con Claude Desktop
-
-Edita `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) o `%APPDATA%\Claude\claude_desktop_config.json` (Windows).
-
-### Configurar un solo servidor
-
-Para el servidor de Weather:
-
-```json
-{
-  "mcpServers": {
-    "weather": {
-      "command": "python",
-      "args": ["server.py"]
-    }
-  }
-}
+```bash
+python server.py --transport streamable-http --port 9000
 ```
 
-### Configurar múltiples servidores
+### 3. Claude Desktop integration
 
-Puedes ejecutar todos los servidores simultáneamente:
+Edit `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/`, Windows: `%APPDATA%\Claude\`):
 
 ```json
 {
@@ -202,7 +64,7 @@ Puedes ejecutar todos los servidores simultáneamente:
     },
     "file-manager": {
       "command": "python",
-      "args": ["file_mcp.py", "--working-dir", "./mcp_files"]
+      "args": ["file_mcp.py"]
     },
     "hello": {
       "command": "python",
@@ -212,214 +74,115 @@ Puedes ejecutar todos los servidores simultáneamente:
 }
 ```
 
-### Configuración con uv
+Restart Claude Desktop completely (quit the app, don't just close windows) to see the connectors.
 
-Si prefieres usar `uv`:
+## 🔒 Security Model (File Manager)
 
-```json
-{
-  "mcpServers": {
-    "weather": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "/ruta/absoluta/a/Base_MCP",
-        "run",
-        "weather-mcp"
-      ]
-    },
-    "file-manager": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "/ruta/absoluta/a/Base_MCP",
-        "run",
-        "python",
-        "file_mcp.py",
-        "-w",
-        "/Users/tu-usuario/Documents"
-      ]
-    }
-  }
-}
+The file manager demonstrates MCP security best practices:
+
+- **Approved directories only** — operations restricted to whitelisted paths
+- **Path traversal protection** — validates all paths against a common root (`os.path.commonpath`)
+- **Confirmation required** — deletions need explicit `confirm=True`
+- **Fixed working directory** — the sandbox path cannot be changed at runtime
+
+```bash
+# The --working-dir flag only accepts the default directory; anything
+# else is ignored with a warning (by design — fixed sandbox)
+python file_mcp.py -w ./mcp_files
 ```
 
-**Importante:** Reemplaza `/ruta/absoluta/a/Base_MCP` con la ruta real de tu proyecto.
+## 🛠️ Available Tools
 
-Reinicia Claude Desktop completamente (salir de la aplicación, no solo cerrar ventanas) y verás los conectores disponibles con todas sus herramientas y recursos.
+### Weather (`server.py`)
+- `get_alerts(state)` — active weather alerts by US state
+- `get_forecast(latitude, longitude)` — forecast for coordinates
 
-## Capacidades del protocolo MCP
+### File Manager (`file_mcp.py`)
+- `list_files(directory)` — list files and subdirectories
+- `list_directory_tree(directory, max_depth)` — recursive tree view
+- `read_file(filepath)` / `write_file(filepath, content, overwrite)` / `create_file(filepath, content)`
+- `delete_file(filepath, confirm)` — requires confirmation
+- `copy_file(src, dst)` / `move_file(src, dst)` / `search_files(directory, pattern, file_type)`
+- `create_directory(path)` / `get_file_info(filepath)` / `set_permissions(filepath, permissions)`
+- `list_approved_directories()` / `get_working_directory_info()` / `get_current_working_directory()`
 
-Cada servidor expone capacidades diferentes. Consulta la sección [Servidores MCP disponibles](#servidores-mcp-disponibles) para ver las herramientas específicas de cada uno.
+### Hello World (`hello_mcp.py`)
+- `hello_world(name)` — says hello
 
-### Tipos de capacidades implementadas
+## 📚 MCP Protocol Components
 
-Los servidores de este proyecto demuestran los tres tipos de capacidades del protocolo MCP:
+| Component | Examples |
+|---|---|
+| `@mcp.tool()` | All three servers |
+| `@mcp.resource()` | `files://welcome`, `hello://welcome` |
+| `@mcp.prompt()` | `file_operation_prompt`, `directory_management_prompt`, `weather_brief_prompt` |
+| STDIO transport | Default (Claude Desktop, CLI tools) |
+| Streamable HTTP | `--transport streamable-http`, mcpo |
 
-#### 🛠️ Tools (Herramientas)
+## 🧪 Development
 
-Funciones que el LLM puede invocar para realizar acciones o consultar datos externos. Ejemplos:
-- Weather: `get_alerts(state)`, `get_forecast(latitude, longitude)`
-- File Manager: `read_file(filepath)`, `write_file(filepath, content)`, `list_files(directory)`
-- Hello World: `hello_world(name)`
+```bash
+# Run tests (smoke tests for imports, tools, security guards)
+pytest tests/ -v
 
-#### 📦 Resources (Recursos)
+# Lint
+ruff check .
 
-URIs estáticos o dinámicos que el servidor puede resolver como contenido estructurado. Ejemplos:
-- `weather://welcome` - Documentación del servidor weather
-- `weather://alerts/{state}` - Feed de alertas vía URI
-- `files://welcome` - Documentación del file manager
-- `hello://welcome` - Documentación del hello world
-
-#### 💬 Prompts (Plantillas)
-
-Instrucciones predefinidas que ayudan al LLM a usar herramientas de forma estructurada. Ejemplos:
-- `weather_brief_prompt` - Genera briefs meteorológicos completos
-- `file_operation_prompt` - Guía operaciones de archivos
-- `directory_management_prompt` - Gestión de directorios
-
-## Estructura del proyecto
-
-```
-Base_MCP/
-├── .gitignore            # Archivos excluidos del repositorio
-├── pyproject.toml        # Metadatos, dependencias y entry points
-├── requirements.txt      # Dependencias en formato pip (alternativa a pyproject)
-├── uv.lock               # Lockfile de uv para reproducibilidad
-├── main.py               # Entry point de compatibilidad (delega en server.py)
-├── server.py             # 🌦️  Weather MCP Server - Herramientas meteorológicas
-├── file_mcp.py           # 📁 File Manager MCP Server - Gestión de archivos
-├── hello_mcp.py          # 👋 Hello World MCP Server - Ejemplo básico
-└── .venv/                # Entorno virtual (creado por uv sync o venv)
+# Auto-fix
+ruff check . --fix
 ```
 
-**Arquitectura simplificada**: Cada servidor MCP es un archivo independiente y autónomo. Todos siguen el patrón del quickstart oficial de FastMCP:
-- Crean una instancia `FastMCP`
-- Registran herramientas con `@mcp.tool()`
-- Definen recursos con `@mcp.resource()`
-- Implementan prompts con `@mcp.prompt()`
-- Exponen CLI para seleccionar transporte (STDIO/HTTP)
+CI runs tests on Python 3.10, 3.11, and 3.12 on every push.
 
-**Sin complejidad innecesaria**: No hay estructura de paquete `src/`, ni módulos anidados. Cada servidor es independiente y puede copiarse/modificarse sin afectar a los demás. Esta es una plantilla lista para extender o usar como referencia.
+## 📖 How to Extend
 
-## Cómo extender
-
-1. **Agregar herramientas**: Crea una función asíncrona con anotaciones de tipo completas y docstring descriptivo. Decórala con `@mcp.tool()` y FastMCP generará el JSON Schema automáticamente:
+1. **Add a tool** — async function with full type annotations and a descriptive docstring:
 
    ```python
    @mcp.tool()
-   async def calcular_suma(a: int, b: int) -> int:
-       """Suma dos números enteros."""
+   async def add_numbers(a: int, b: int) -> int:
+       """Add two integers."""
        return a + b
    ```
 
-2. **Agregar recursos**: Usa `@mcp.resource("scheme://template")` para exponer contenido estático o dinámico. Puedes reutilizar lógica de tus herramientas:
+2. **Add a resource** — `@mcp.resource("scheme://template")` for static or dynamic content:
 
    ```python
-   @mcp.resource("calculo://historial")
-   async def historial_calculos() -> str:
-       """Devuelve el historial de operaciones realizadas."""
-       return "Historial: 2+3=5, 10-4=6"
+   @mcp.resource("calc://history")
+   async def calculation_history() -> str:
+       """Return the history of calculations performed."""
+       return "History: 2+3=5, 10-4=6"
    ```
 
-3. **Agregar prompts**: Define plantillas reutilizables con `@mcp.prompt()` que instruyan al LLM sobre cómo usar tus capacidades:
+3. **Add a prompt** — reusable templates instructing the LLM how to use your tools:
 
    ```python
    @mcp.prompt()
-   async def analisis_prompt(tema: str) -> str:
-       """Genera un análisis estructurado del tema proporcionado."""
-       return f"Analiza {tema} considerando: contexto, datos relevantes y conclusiones."
+   async def analysis_prompt(topic: str) -> str:
+       """Generate a structured analysis of the given topic."""
+       return f"Analyze {topic} considering: context, relevant data, and conclusions."
    ```
 
-Consulta la documentación oficial para patrones avanzados: <https://modelcontextprotocol.io/docs/develop/build-server>.
+See the official docs for advanced patterns: <https://modelcontextprotocol.io/docs/develop/build-server>
 
-## Ejemplos de uso
+## 🔧 Troubleshooting
 
-### Desde Claude Desktop
+| Problem | Fix |
+|---|---|
+| `No module named 'mcp'` | Activate the venv (`source .venv/bin/activate`) or use `uv run` |
+| `command not found: mcpo` | `pip install mcpo` or `uv tool install mcpo` |
+| Claude Desktop doesn't detect the server | Verify the absolute path in `claude_desktop_config.json` and restart Claude completely |
+| HTTP server not responding | Check no other process uses the port: `lsof -i :8002` |
+| "Access denied" in File Manager | By design — only approved directories work; use `list_approved_directories()` |
+| Multiple servers at once | Use different ports (8002/8003/8004) |
 
-Una vez integrados los servidores con Claude Desktop, puedes hacer preguntas como:
+## 📚 Additional Resources
 
-**Weather Server:**
-- _"¿Hay alertas meteorológicas en California?"_ → Claude invocará `get_alerts("CA")`
-- _"Dame el pronóstico para San Francisco (37.7749, -122.4194)"_ → Claude usará `get_forecast(37.7749, -122.4194)`
-- _"Usa el weather brief prompt para Texas considerando camping"_ → Claude aplicará el prompt estructurado
-
-**File Manager Server:**
-- _"Lista los archivos en mi directorio de trabajo"_ → Claude invocará `list_files()`
-- _"Lee el contenido del archivo README.md"_ → Claude usará `read_file("README.md")`
-- _"Crea un archivo llamado notas.txt con el contenido 'Hola mundo'"_ → Claude invocará `write_file("notas.txt", "Hola mundo")`
-- _"Busca todos los archivos .py en el directorio actual"_ → Claude usará `search_files(directory, "", "py")`
-
-**Hello World Server:**
-- _"Saluda a María"_ → Claude invocará `hello_world("María")`
-
-### Pruebas con mcpo
-
-Ejecuta cualquier servidor con mcpo para probarlo vía HTTP:
-
-```bash
-# Weather Server en puerto 8002
-mcpo --host 0.0.0.0 --port 8002 -- python server.py
-
-# File Manager en puerto 8003 con directorio personalizado
-mcpo --host 0.0.0.0 --port 8003 -- python file_mcp.py -w ./mcp_files
-
-# Hello World en puerto 8004
-mcpo --host 0.0.0.0 --port 8004 -- python hello_mcp.py
-```
-
-Luego puedes interactuar desde el navegador, curl o cualquier cliente HTTP:
-
-```bash
-# Listar capacidades del servidor Weather
-curl http://localhost:8002/v1/capabilities
-
-# Invocar una herramienta (ejemplo simplificado)
-curl -X POST http://localhost:8002/v1/tools/get_alerts \
-  -H "Content-Type: application/json" \
-  -d '{"state": "CA"}'
-```
-
-(Nota: La sintaxis exacta depende del cliente MCP que uses; consulta la documentación de `mcpo` para detalles.)
-
-## Troubleshooting
-
-### Error: `No module named 'mcp'`
-Asegúrate de activar el entorno virtual:
-- Windows (PowerShell): `.venv\Scripts\Activate.ps1`
-- macOS/Linux: `source .venv/bin/activate`
-
-O usa `uv run`.
-
-### Error: `command not found: mcpo`
-Instala mcpo globalmente: `pip install mcpo` o `uv tool install mcpo`.
-
-### Claude Desktop no detecta el servidor
-Verifica que la ruta absoluta en `claude_desktop_config.json` sea correcta y reinicia Claude Desktop completamente (salir de la aplicación, no solo cerrar ventanas).
-
-### El servidor HTTP no responde
-Confirma que no haya otro proceso usando el puerto: `lsof -i :8002` (macOS/Linux) o `netstat -ano | findstr :8002` (Windows).
-
-### Error: "Acceso denegado" en File Manager Server
-El servidor File Manager solo permite operaciones en directorios aprobados. Usa `--working-dir` al iniciar el servidor para agregar tu directorio automáticamente:
-```bash
-python file_mcp.py -w /ruta/a/tu/directorio
-```
-O invoca la herramienta `add_approved_directory("/ruta/a/tu/directorio")` desde el cliente.
-
-### Ejecutar múltiples servidores simultáneamente
-Asegúrate de usar puertos diferentes para cada servidor. Ejemplo:
-- Weather: puerto 8002
-- File Manager: puerto 8003  
-- Hello World: puerto 8004
-
-## Recursos adicionales
-
-- [Especificación oficial del MCP](https://spec.modelcontextprotocol.io/)
+- [Official MCP spec](https://spec.modelcontextprotocol.io/)
 - [Quickstart: Build a server](https://modelcontextprotocol.io/docs/develop/build-server)
-- [FastMCP SDK en GitHub](https://github.com/jlowin/fastmcp)
-- [mcpo - MCP Over HTTP](https://mcp.run/mcpo)
+- [FastMCP SDK on GitHub](https://github.com/jlowin/fastmcp)
+- [mcpo — MCP Over HTTP](https://mcp.run/mcpo)
 
-## Licencia
+## License
 
-MIT
+MIT © 2026 Patricio Da Silva
